@@ -1,0 +1,16 @@
+# build outputs
+server/bin/
+server/data/
+web/dist/
+web/node_modules/
+node_modules/
+
+# local env
+.env
+*.log
+
+# local build / offline packaging artifacts
+.build-cache/
+.docker-runtime/
+dist/
+build/

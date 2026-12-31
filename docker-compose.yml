@@ -1,0 +1,65 @@
+# etone full-stack development compose.
+# `docker compose up -d postgres` still starts only PostgreSQL (used by local Windows development).
+services:
+  postgres:
+    image: postgres:16
+    container_name: etone-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: etone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-etone}
+      POSTGRES_DB: etone
+    ports:
+      - "${POSTGRES_PORT:-25432}:5432"
+    volumes:
+      - etone-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etone -d etone"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        BASE_REGISTRY: ${BASE_REGISTRY:-docker.m.daocloud.io/library}
+    image: etone-app:dev
+    container_name: etone-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${ETONE_PORT:-28080}:28080"
+    environment:
+      ETONE_DATABASE_URL: postgres://etone:${POSTGRES_PASSWORD:-etone}@postgres:5432/etone?sslmode=disable
+      ETONE_JWT_SECRET: ${ETONE_JWT_SECRET:-etone-dev-secret-change-me}
+      ETONE_SUPERADMIN_PASSWORD: ${ETONE_SUPERADMIN_PASSWORD:-superadmin123}
+    volumes:
+      - etone-data:/data
+      - ./server/data/models/sensevoice/model.int8.onnx:/opt/etone/sensevoice/model.int8.onnx:ro
+      - ./server/data/models/sensevoice/tokens.txt:/opt/etone/sensevoice/tokens.txt:ro
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: etone-nginx
+    restart: unless-stopped
+    # 默认不启动；准备好 deploy/nginx/certs 与 deploy/nginx/etone.dev.conf 后使用
+    # `docker compose --profile https up -d`
+    profiles: ["https"]
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/etone.dev.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/certs/fullchain.pem:/etc/nginx/certs/fullchain.pem:ro
+      - ./deploy/nginx/certs/privkey.pem:/etc/nginx/certs/privkey.pem:ro
+
+volumes:
+  etone-pgdata:
+  etone-data:
