@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: etone-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: etone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-etone}
+      POSTGRES_DB: etone
+    ports:
+      - "${POSTGRES_PORT:-25432}:5432"
+    volumes:
+      - etone-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etone -d etone"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  etone:
+    image: etone-app:__ETONE_VERSION__
+    container_name: etone-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${ETONE_PORT:-28080}:28080"
+    environment:
+      ETONE_DATABASE_URL: postgres://etone:${POSTGRES_PASSWORD:-etone}@postgres:5432/etone?sslmode=disable
+      ETONE_JWT_SECRET: ${ETONE_JWT_SECRET:-change-me-in-env}
+      ETONE_SUPERADMIN_PASSWORD: ${ETONE_SUPERADMIN_PASSWORD:-superadmin123}
+    volumes:
+      - etone-data:/data
+      - ./models/sensevoice/model.int8.onnx:/opt/etone/sensevoice/model.int8.onnx:ro
+      - ./models/sensevoice/tokens.txt:/opt/etone/sensevoice/tokens.txt:ro
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: etone-nginx
+    restart: unless-stopped
+    # 默认不启动；准备好 certs 后使用 `docker compose --profile https up -d`
+    profiles: ["https"]
+    depends_on:
+      etone:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/etone.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs/fullchain.pem:/etc/nginx/certs/fullchain.pem:ro
+      - ./certs/privkey.pem:/etc/nginx/certs/privkey.pem:ro
+
+volumes:
+  etone-pgdata:
+  etone-data:

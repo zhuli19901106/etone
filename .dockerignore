@@ -1,0 +1,12 @@
+.git
+.gitignore
+README.md
+web/node_modules
+web/dist
+server/bin
+server/data
+server/*.log
+dist
+.build-cache
+*.tar
+*.tar.gz
